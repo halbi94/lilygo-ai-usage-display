@@ -1,0 +1,7 @@
+.pio/
+.vscode/
+tools/sim/out/
+__pycache__/
+firmware/src/installer_disk.h
+.DS_Store
+.idea/

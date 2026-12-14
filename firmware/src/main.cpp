@@ -1,0 +1,369 @@
+// Usage Buddy: a desk display for Claude and OpenAI usage limits.
+//
+// The gadget is a Bluetooth LE peripheral. A small helper on the owner's Mac or PC
+// reads the usage numbers and writes them here as one line of JSON about
+// once a minute. Until a helper has done that, both pages show made-up demo
+// numbers.
+//
+//   Page button  (GPIO 14)  tap: Claude <-> OpenAI      hold 2 s: sleep
+//   Theme button (GPIO 0)   tap: next color scheme      hold 1.2 s: flip screen
+//   Both buttons            hold 4 s: forget the computer, back to demo mode
+
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <Preferences.h>
+#include <TFT_eSPI.h>
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
+
+#include "config.h"
+#include "model.h"
+#include "themes.h"
+#include "ui.h"
+#include "usb_drive.h"
+
+static TFT_eSPI tft;
+static TFT_eSprite spr(&tft);
+static Preferences prefs;
+static Model model;
+
+static uint8_t themeIdx = 0;
+static uint8_t pageIdx = P_CLAUDE;
+static uint8_t rotation = 1;
+static int batteryPct = -1;
+
+static volatile bool bleConnected = false;
+
+// ---------------------------------------------------------------- messages
+// The Bluetooth task assembles a line; loop() picks it up.
+
+static const size_t RX_LINE_MAX = 600;
+static SemaphoreHandle_t rxMutex;
+static char rxLine[RX_LINE_MAX];
+static size_t rxLen = 0;
+static char pendingLine[RX_LINE_MAX];
+static volatile bool hasPending = false;
+
+class RxCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    NimBLEAttValue v = c->getValue();
+    const uint8_t* d = v.data();
+    for (size_t i = 0; i < v.length(); i++) {
+      char ch = (char)d[i];
+      if (ch == '\n') {
+        rxLine[rxLen] = 0;
+        if (rxLen > 0 && xSemaphoreTake(rxMutex, portMAX_DELAY) == pdTRUE) {
+          memcpy(pendingLine, rxLine, rxLen + 1);
+          hasPending = true;
+          xSemaphoreGive(rxMutex);
+        }
+        rxLen = 0;
+      } else if (rxLen < RX_LINE_MAX - 1) {
+        rxLine[rxLen++] = ch;
+      } else {
+        rxLen = 0;  // far too long to be ours: start over
+      }
+    }
+  }
+};
+
+class ServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer*) override {
+    bleConnected = true;
+    rxLen = 0;
+  }
+  void onDisconnect(NimBLEServer*) override {
+    bleConnected = false;
+    rxLen = 0;
+  }
+};
+
+static void startBluetooth() {
+  NimBLEDevice::init(DEVICE_NAME);
+  NimBLEServer* server = NimBLEDevice::createServer();
+  server->setCallbacks(new ServerCallbacks());
+  server->advertiseOnDisconnect(true);
+
+  NimBLEService* service = server->createService(BLE_SERVICE_UUID);
+  NimBLECharacteristic* rx = service->createCharacteristic(
+      BLE_RX_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+  rx->setCallbacks(new RxCallbacks());
+  service->start();
+
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SERVICE_UUID);
+  adv->setScanResponse(true);  // the name travels in the scan response
+  adv->setMinInterval(0x140);  // 200 ms: easy on the battery, still found in seconds
+  adv->setMaxInterval(0x190);  // 250 ms
+  adv->start();
+}
+
+// ---------------------------------------------------------------- battery
+
+static void readBattery() {
+  uint32_t sum = 0;
+  for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(PIN_BATTERY);
+  int mv = (int)(sum / 8) * 2;  // the board halves the voltage before the pin
+
+  // Outside what a LiPo cell can be: no battery attached. Hide the icon.
+  if (mv < 2800 || mv > 4350) {
+    batteryPct = -1;
+    return;
+  }
+  int pct = (mv - 3300) * 100 / (4150 - 3300);
+  pct = constrain(pct, 0, 100);
+  batteryPct = batteryPct < 0 ? pct : (batteryPct * 3 + pct) / 4;
+}
+
+// ---------------------------------------------------------------- screen
+
+static char toastText[40];
+static uint32_t toastAt = 0;
+static bool toastActive = false;
+
+static char overlay1[32], overlay2[40];
+static uint32_t overlayUntil = 0;
+static bool overlayActive = false;
+
+static void showToast(const char* msg) {
+  snprintf(toastText, sizeof(toastText), "%s", msg);
+  toastAt = millis();
+  toastActive = true;
+}
+
+static void showOverlay(const char* line1, const char* line2, uint32_t ms) {
+  snprintf(overlay1, sizeof(overlay1), "%s", line1);
+  snprintf(overlay2, sizeof(overlay2), "%s", line2);
+  overlayUntil = millis() + ms;
+  overlayActive = true;
+}
+
+static void draw() {
+  if (overlayActive) {
+    uiDrawMessage(spr, themeIdx, overlay1, overlay2);
+  } else {
+    UiState u = { (ProviderId)pageIdx, themeIdx, model.linked, bleConnected, batteryPct,
+                  toastActive ? toastText : nullptr, usbDriveVisible() };
+    uiDrawPage(spr, modelPageView(model, (ProviderId)pageIdx, millis()), u);
+  }
+  spr.pushSprite(0, 0);
+}
+
+// ---------------------------------------------------------------- actions
+
+static void nextPage() {
+  pageIdx = (pageIdx + 1) % P_COUNT;
+  prefs.putUChar("page", pageIdx);
+}
+
+static void nextTheme() {
+  themeIdx = (themeIdx + 1) % THEME_COUNT;
+  prefs.putUChar("theme", themeIdx);
+  char msg[40];
+  snprintf(msg, sizeof(msg), "Color: %s (%d/%d)", THEMES[themeIdx].name, themeIdx + 1, THEME_COUNT);
+  showToast(msg);
+}
+
+static void flipScreen() {
+  rotation = (rotation == 1) ? 3 : 1;
+  prefs.putUChar("rot", rotation);
+  tft.setRotation(rotation);
+}
+
+static void backToDemo() {
+  prefs.putBool("linked", false);
+  modelInit(model, false);
+  usbDriveOffer(true);
+  showOverlay("Back to demo mode", "Forgot the computer it was linked to", 2500);
+}
+
+static void goToSleep() {
+  uiDrawMessage(spr, themeIdx, "Sleeping", "Press the same button to wake");
+  spr.pushSprite(0, 0);
+  while (digitalRead(PIN_BTN_PAGE) == LOW) delay(10);  // wait for the finger to lift
+  delay(1200);
+
+  NimBLEDevice::deinit(true);
+  ledcDetachPin(PIN_BACKLIGHT);
+  pinMode(PIN_BACKLIGHT, OUTPUT);
+  digitalWrite(PIN_BACKLIGHT, LOW);
+  tft.writecommand(0x10);  // panel sleep
+  delay(120);
+  digitalWrite(PIN_LCD_POWER, LOW);
+
+  rtc_gpio_pullup_en((gpio_num_t)PIN_BTN_PAGE);
+  rtc_gpio_pulldown_dis((gpio_num_t)PIN_BTN_PAGE);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BTN_PAGE, 0);  // wake when pressed
+  esp_deep_sleep_start();
+}
+
+// ---------------------------------------------------------------- buttons
+
+struct Button {
+  uint8_t pin;
+  bool down;
+  uint32_t downAt;
+  bool holdFired;
+  bool swallowed;  // part of a two-button press: never a tap or a hold
+};
+
+enum ButtonEvent { EV_NONE, EV_TAP, EV_HOLD };
+
+static Button btnPage = { PIN_BTN_PAGE, false, 0, false, false };
+static Button btnTheme = { PIN_BTN_THEME, false, 0, false, false };
+static uint32_t bothSince = 0;
+static bool bothFired = false;
+
+static ButtonEvent pollButton(Button& b, bool pressed, bool bothDown, uint32_t holdMs, uint32_t now) {
+  ButtonEvent ev = EV_NONE;
+  if (pressed && !b.down) {
+    b.down = true;
+    b.downAt = now;
+    b.holdFired = false;
+    b.swallowed = false;
+  }
+  if (bothDown) b.swallowed = true;
+  if (b.down && pressed && !b.swallowed && !b.holdFired && now - b.downAt >= holdMs) {
+    b.holdFired = true;
+    ev = EV_HOLD;
+  }
+  if (!pressed && b.down) {
+    b.down = false;
+    if (!b.swallowed && !b.holdFired && now - b.downAt >= TAP_MIN_MS) ev = EV_TAP;
+  }
+  return ev;
+}
+
+// Returns true when something changed on screen.
+static bool handleButtons(uint32_t now) {
+  bool page = digitalRead(PIN_BTN_PAGE) == LOW;
+  bool theme = digitalRead(PIN_BTN_THEME) == LOW;
+  bool both = page && theme;
+  bool changed = false;
+
+  if (both) {
+    if (bothSince == 0) bothSince = now ? now : 1;
+    uint32_t held = now - bothSince;
+    if (!bothFired && held >= HOLD_RESET_MS) {
+      bothFired = true;
+      backToDemo();
+      changed = true;
+    } else if (!bothFired && held >= 1000 && !overlayActive) {
+      showOverlay("Keep holding to reset", "Release to cancel", HOLD_RESET_MS);
+      changed = true;
+    }
+  } else {
+    if (bothSince != 0 && !bothFired && overlayActive) {
+      overlayActive = false;  // let go early: cancel
+      changed = true;
+    }
+    bothSince = 0;
+    bothFired = false;
+  }
+
+  ButtonEvent p = pollButton(btnPage, page, both, HOLD_SLEEP_MS, now);
+  ButtonEvent t = pollButton(btnTheme, theme, both, HOLD_FLIP_MS, now);
+
+  if (p == EV_TAP) { nextPage(); changed = true; }
+  if (p == EV_HOLD) goToSleep();  // does not return
+  if (t == EV_TAP) { nextTheme(); changed = true; }
+  if (t == EV_HOLD) { flipScreen(); changed = true; }
+  return changed;
+}
+
+// ---------------------------------------------------------------- main
+
+void setup() {
+  pinMode(PIN_LCD_POWER, OUTPUT);
+  digitalWrite(PIN_LCD_POWER, HIGH);
+  rtc_gpio_deinit((gpio_num_t)PIN_BTN_PAGE);  // back from sleep: hand the pin back
+  pinMode(PIN_BTN_PAGE, INPUT_PULLUP);
+  pinMode(PIN_BTN_THEME, INPUT_PULLUP);
+
+  Serial.begin(115200);
+  setCpuFrequencyMhz(80);  // plenty for this, and kinder to the battery
+
+  prefs.begin("usagebuddy", false);
+  themeIdx = prefs.getUChar("theme", 0) % THEME_COUNT;
+  pageIdx = prefs.getUChar("page", 0) % P_COUNT;
+  rotation = prefs.getUChar("rot", 1) == 3 ? 3 : 1;
+  modelInit(model, prefs.getBool("linked", false));
+
+  tft.init();
+  tft.setRotation(rotation);
+  tft.fillScreen(TFT_BLACK);
+  spr.setColorDepth(16);
+  if (spr.createSprite(SCREEN_W, SCREEN_H) == nullptr) {
+    spr.setColorDepth(8);  // not enough memory for full color: degrade, don't die
+    spr.createSprite(SCREEN_W, SCREEN_H);
+  }
+
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(PIN_BACKLIGHT, 0);
+  ledcWrite(0, BACKLIGHT_LEVEL);
+
+  rxMutex = xSemaphoreCreateMutex();
+  startBluetooth();
+  usbDriveBegin(!model.linked);  // does nothing in the default build
+
+  // Woken by the page button: don't treat that press as a tap.
+  if (digitalRead(PIN_BTN_PAGE) == LOW) {
+    btnPage.down = true;
+    btnPage.downAt = millis();
+    btnPage.swallowed = true;
+  }
+
+  readBattery();
+  draw();
+  Serial.printf("Usage Buddy %s ready, %s\n", FW_VERSION, model.linked ? "linked" : "demo mode");
+}
+
+void loop() {
+  static uint32_t lastDraw = 0;
+  static uint32_t lastBattery = 0;
+  static bool lastConnected = false;
+
+  uint32_t now = millis();
+  bool dirty = false;
+
+  if (hasPending) {
+    static char line[RX_LINE_MAX];
+    line[0] = 0;
+    if (xSemaphoreTake(rxMutex, portMAX_DELAY) == pdTRUE) {
+      memcpy(line, pendingLine, RX_LINE_MAX);
+      hasPending = false;
+      xSemaphoreGive(rxMutex);
+    }
+    bool wasLinked = model.linked;
+    if (modelApplyPayload(model, line, now)) {
+      if (!wasLinked) prefs.putBool("linked", true);
+      dirty = true;
+    }
+  }
+
+  if (handleButtons(now)) dirty = true;
+
+  if (bleConnected != lastConnected) {
+    lastConnected = bleConnected;
+    dirty = true;
+  }
+  if (toastActive && now - toastAt >= TOAST_MS) {
+    toastActive = false;
+    dirty = true;
+  }
+  if (overlayActive && (int32_t)(now - overlayUntil) >= 0) {
+    overlayActive = false;
+    dirty = true;
+  }
+  if (now - lastBattery >= 10000) {
+    lastBattery = now;
+    readBattery();
+  }
+
+  // Redraw on changes, and once a second so the countdowns tick.
+  if (dirty || now - lastDraw >= 1000) {
+    lastDraw = now;
+    draw();
+  }
+  delay(10);
+}
