@@ -42,7 +42,7 @@ OUTPUT = os.path.join(PROJECT_DIR, "src", "installer_disk.h")
 
 # If the project lives online (for example a GitHub repository), put its
 # address here and the Read Me on the drive will point to it.
-PROJECT_URL = ""
+PROJECT_URL = "https://github.com/halbi94/lilygo-ai-usage-display"
 
 VOLUME_LABEL = "USAGEBUDDY"
 INSTALLER_NAME = "Install Usage Buddy (Mac).command"
