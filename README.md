@@ -92,32 +92,49 @@ python3 tools/send_test.py                       # live numbers on both pages
 python3 tools/send_test.py --claude 95,80 --openai none --keep
 ```
 
-**With the helper**, on a Mac that has Claude Code and/or Codex signed in:
+**With the helper**, on a Mac that has Claude Code and/or Codex signed in.
+In Terminal:
 
 ```
-bash mac-helper/install.sh
+curl -fsSL https://raw.githubusercontent.com/halbi94/lilygo-ai-usage-display/main/mac-helper/install.sh | bash
 ```
+
+Or, from a copy of this repository: `bash mac-helper/install.sh`.
 
 Click Allow when macOS asks about Bluetooth. The DEMO tag should disappear
 within a minute. `cat ~/Library/Logs/UsageBuddy.log` shows what the helper is
 doing.
 
 **With the helper on Windows 10 or 11**, on a PC that has Claude Code and/or
-Codex signed in: right-click `windows-helper/install.ps1` and choose
-**Run with PowerShell**. Or, in PowerShell:
+Codex signed in. In PowerShell (Start menu, type "PowerShell"):
 
 ```
-powershell -ExecutionPolicy Bypass -File windows-helper\install.ps1
+irm https://raw.githubusercontent.com/halbi94/lilygo-ai-usage-display/main/windows-helper/install.ps1 | iex
 ```
+
+Or, from a copy of this repository: right-click `windows-helper/install.ps1`
+and choose **Run with PowerShell**.
 
 It needs Python 3.10 or newer; if the PC has none, the installer adds Python
 3.13 for that user with `winget`. No administrator is needed. Windows does not
 ask about Bluetooth; it only has to be switched on. The log is
 `%LOCALAPPDATA%\UsageBuddy\UsageBuddy.log`.
 
-**To remove the helper:** `bash mac-helper/install.sh --uninstall` on a Mac,
-or `powershell -ExecutionPolicy Bypass -File windows-helper\install.ps1
--Uninstall` on Windows. To make the gadget forget the computer as well, hold
+**To remove the helper**, on a Mac:
+
+```
+curl -fsSL https://raw.githubusercontent.com/halbi94/lilygo-ai-usage-display/main/mac-helper/install.sh | bash -s -- --uninstall
+```
+
+On Windows, in PowerShell:
+
+```
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/halbi94/lilygo-ai-usage-display/main/windows-helper/install.ps1))) -Uninstall
+```
+
+From a copy of this repository, `bash mac-helper/install.sh --uninstall` or
+`powershell -ExecutionPolicy Bypass -File windows-helper\install.ps1
+-Uninstall` do the same. To make the gadget forget the computer as well, hold
 both buttons for four seconds.
 
 ## 4. Optional: the installer on the gadget
