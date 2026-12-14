@@ -46,10 +46,10 @@ Not tested yet:
 | Folder | What it is |
 |---|---|
 | `AGENTS.md` | How the project works, for whoever continues it (person or AI assistant) |
-| `firmware/` | PlatformIO project for the gadget, in two builds (see section 5) |
-| `mac-helper/install.sh` | The one file the recipient needs. It builds and installs the helper |
+| `firmware/` | PlatformIO project for the gadget, in two builds (see section 4) |
+| `mac-helper/install.sh` | The Mac installer: one file that builds and installs the helper |
 | `mac-helper/src/` | The helper's source and the script that rebuilds `install.sh` |
-| `windows-helper/install.ps1` | The same for Windows: the one file a Windows recipient needs |
+| `windows-helper/install.ps1` | The Windows installer, also a single file |
 | `windows-helper/src/` | The Windows helper (Python), its tests, and the script that rebuilds `install.ps1` |
 | `tools/send_test.py` | Sends test numbers from any computer with Bluetooth |
 | `tools/sim/` | Draws the screens on a computer, for trying out colors |
@@ -115,63 +115,12 @@ It needs Python 3.10 or newer; if the PC has none, the installer adds Python
 ask about Bluetooth; it only has to be switched on. The log is
 `%LOCALAPPDATA%\UsageBuddy\UsageBuddy.log`.
 
-## 4. Before you wrap it
+**To remove the helper:** `bash mac-helper/install.sh --uninstall` on a Mac,
+or `powershell -ExecutionPolicy Bypass -File windows-helper\install.ps1
+-Uninstall` on Windows. To make the gadget forget the computer as well, hold
+both buttons for four seconds.
 
-Do these in order:
-
-1. On your own computer: `bash mac-helper/install.sh --uninstall` on a Mac,
-   or `powershell -ExecutionPolicy Bypass -File windows-helper\install.ps1
-   -Uninstall` on Windows. If you skip this, your computer links to the
-   gadget again as soon as it is in range.
-2. Hold both buttons for four seconds. The gadget forgets your Mac and shows
-   demo numbers again.
-3. Pick the color scheme you want it to open with.
-4. Hold KEY for two seconds to put it to sleep, so the battery is still full
-   when it is unwrapped.
-
-Then get `install.sh` to the recipient. Three ways:
-
-- **On the gadget itself:** flash the USB drive build (section 5). The
-  recipient plugs the gadget into their Mac or PC and double-clicks the
-  installer for their system on the drive that appears. No link and no
-  typing.
-- **A link:** put `mac-helper/install.sh` somewhere it can be downloaded
-  directly, such as a GitHub gist (use the "Raw" link). Their command is then
-  `curl -fsSL YOUR-LINK | bash`.
-- **The file:** send it by AirDrop or email. Their command is
-  `bash ~/Downloads/install.sh`.
-
-For a Windows recipient it is `windows-helper/install.ps1` instead. From a
-direct link, their PowerShell command is `irm YOUR-LINK | iex`. As a file,
-they right-click it and choose **Run with PowerShell**. The USB drive build
-carries both installers.
-
-### Text for a card
-
-> **Usage Buddy**
->
-> 1. Press the KEY button to wake it. It starts with sample numbers.
-> 2. On your Mac, open Terminal and run:
->    `curl -fsSL YOUR-LINK | bash`
-> 3. Click **Allow** when your Mac asks about Bluetooth.
->
-> A minute later it shows your own Claude and OpenAI usage.
-> KEY switches between the two. BOOT changes the colors. Hold KEY to sleep.
-
-On Windows, step 2 becomes: open PowerShell (Start menu, type
-"PowerShell") and run `irm YOUR-LINK | iex`. Step 3 is then just: make sure
-Bluetooth is on.
-
-If you flashed the USB drive build, the card can be shorter:
-
-> 1. Plug it into your Mac or PC with the cable. It starts with sample
->    numbers.
-> 2. Open the **USAGEBUDDY** drive that appears and double-click
->    **Install Usage Buddy (Mac)** or **Install Usage Buddy (Windows)**.
-> 3. On a Mac, click **Allow** when it asks about Bluetooth. On a PC, make
->    sure Bluetooth is on.
-
-## 5. Optional: the installer on the gadget
+## 4. Optional: the installer on the gadget
 
 A second build makes the gadget carry its own installer:
 
