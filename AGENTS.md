@@ -82,7 +82,9 @@ user's Startup folder.
 
 One GATT service, one write characteristic (UUIDs in `config.h`, repeated in
 `main.swift`, `usagebuddy.py` and `send_test.py`; change all four together.
-`test_usagebuddy.py` checks the Python helper against `config.h`). The helper
+`test_usagebuddy.py` checks the Python helper against `config.h`). The gadget advertises
+as `usage-buddy` (`DEVICE_NAME`; `UsageBuddy` before 16 December 2026), but the
+helpers find it by the service UUID, so the name is only what people see. The helper
 writes one line of JSON ending in `\n`, split into chunks of up to 100 bytes.
 The gadget reassembles until the newline.
 

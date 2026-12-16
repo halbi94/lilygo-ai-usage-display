@@ -168,10 +168,11 @@ class UuidTests(unittest.TestCase):
     def test_uuids_match_firmware(self):
         config = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "src", "config.h")
         with open(config, encoding="utf-8") as handle:
-            text = handle.read().lower()
+            original = handle.read()
+        text = original.lower()
         self.assertIn(ub.SERVICE_UUID, text)
         self.assertIn(ub.RX_UUID, text)
-        self.assertIn('"%s"' % ub.DEVICE_NAME.lower(), text)
+        self.assertIn('#define DEVICE_NAME "%s"' % ub.DEVICE_NAME, original)
 
 
 if __name__ == "__main__":

@@ -163,7 +163,8 @@ USER_AGENT = "UsageBuddy/" + HELPER_VERSION
 # Must match firmware/src/config.h.
 SERVICE_UUID = "a3c10001-cc9c-40ae-bc85-ab6bd2250827"
 RX_UUID = "a3c10002-cc9c-40ae-bc85-ab6bd2250827"
-DEVICE_NAME = "UsageBuddy"
+DEVICE_NAME = "usage-buddy"
+OLD_DEVICE_NAME = "UsageBuddy"  # firmware before 16 December 2026
 
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
@@ -691,7 +692,7 @@ class Engine:
 
 def is_gadget(device, advertisement) -> bool:
     uuids = [uuid.lower() for uuid in (advertisement.service_uuids or [])]
-    return SERVICE_UUID in uuids or advertisement.local_name == DEVICE_NAME
+    return SERVICE_UUID in uuids or advertisement.local_name in (DEVICE_NAME, OLD_DEVICE_NAME)
 
 
 async def run_link(engine: Engine) -> None:

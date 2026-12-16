@@ -196,7 +196,7 @@ others, tell the assistant to read it first.
 
 ## How it works
 
-- The gadget is a Bluetooth LE device named `UsageBuddy`. It only receives.
+- The gadget is a Bluetooth LE device named `usage-buddy`. It only receives.
 - The helper reads the sign-ins that Claude Code and the Codex CLI already
   keep on the computer, asks Anthropic and OpenAI for the usage figures, and writes
   one line of JSON to the gadget about once a minute:

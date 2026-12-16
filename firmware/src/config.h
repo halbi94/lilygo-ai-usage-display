@@ -5,7 +5,7 @@
 
 // Name the gadget advertises over Bluetooth. Keep it short (it has to fit in
 // one advertising packet).
-#define DEVICE_NAME "UsageBuddy"
+#define DEVICE_NAME "usage-buddy"
 
 // Bluetooth service and the one characteristic the helper writes to.
 // The helper (mac-helper/install.sh) and tools/send_test.py use the same IDs.
