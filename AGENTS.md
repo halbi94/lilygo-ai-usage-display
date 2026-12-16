@@ -188,7 +188,8 @@ second program renewing a token can sign the tool itself out.
 
 ## State the gadget keeps (NVS namespace `usagebuddy`)
 
-`theme`, `page`, `rot` (screen rotation 1 or 3), `bat` (a battery has been
+`theme`, `page`, `rot` (screen rotation 1 or 3), `bright` (index into
+`BRIGHTNESS_LEVELS`), `bat` (a battery has been
 measured; enables the charging bolt), `linked` (a helper has
 talked to it before; decides between demo numbers and "Waiting for a computer"
 after a restart). Holding both buttons clears `linked`.

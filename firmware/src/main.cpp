@@ -6,8 +6,8 @@
 // numbers.
 //
 //   Page button  (GPIO 14)  tap: Claude <-> OpenAI      hold 2 s: sleep
-//   Theme button (GPIO 0)   tap: next color scheme      hold 1.2 s: flip screen
-//   Both buttons            hold 4 s: forget the computer, back to demo mode
+//   Theme button (GPIO 0)   tap: next color scheme      hold: brightness steps
+//   Both buttons            short press: flip screen    hold 4 s: forget the computer
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -30,6 +30,9 @@ static Model model;
 static uint8_t themeIdx = 0;
 static uint8_t pageIdx = P_CLAUDE;
 static uint8_t rotation = 1;
+static const uint8_t BRIGHTNESS[] = BRIGHTNESS_LEVELS;
+static const uint8_t BRIGHTNESS_COUNT = sizeof(BRIGHTNESS) / sizeof(BRIGHTNESS[0]);
+static uint8_t brightIdx = BRIGHTNESS_DEFAULT;
 static int batteryPct = -1;
 static bool batteryCharging = false;
 static bool batterySeen = false;  // a battery has been measured on this gadget (NVS "bat")
@@ -180,6 +183,19 @@ static void nextTheme() {
   showToast(msg);
 }
 
+static void nextBrightness() {
+  brightIdx = (brightIdx + 1) % BRIGHTNESS_COUNT;  // after the brightest: dimmest
+  ledcWrite(0, BRIGHTNESS[brightIdx]);
+  char msg[24];
+  snprintf(msg, sizeof(msg), "Brightness %d/%d", brightIdx + 1, BRIGHTNESS_COUNT);
+  showToast(msg);
+}
+
+// Saved once the button is let go, not on every step.
+static void saveBrightness() {
+  if (prefs.getUChar("bright", BRIGHTNESS_DEFAULT) != brightIdx) prefs.putUChar("bright", brightIdx);
+}
+
 static void flipScreen() {
   rotation = (rotation == 1) ? 3 : 1;
   prefs.putUChar("rot", rotation);
@@ -220,17 +236,21 @@ struct Button {
   bool down;
   uint32_t downAt;
   bool holdFired;
+  uint32_t lastHold;  // when the last hold event fired (for repeating holds)
   bool swallowed;  // part of a two-button press: never a tap or a hold
 };
 
-enum ButtonEvent { EV_NONE, EV_TAP, EV_HOLD };
+enum ButtonEvent { EV_NONE, EV_TAP, EV_HOLD, EV_HOLD_END };
 
-static Button btnPage = { PIN_BTN_PAGE, false, 0, false, false };
-static Button btnTheme = { PIN_BTN_THEME, false, 0, false, false };
+static Button btnPage = { PIN_BTN_PAGE, false, 0, false, 0, false };
+static Button btnTheme = { PIN_BTN_THEME, false, 0, false, 0, false };
 static uint32_t bothSince = 0;
 static bool bothFired = false;
 
-static ButtonEvent pollButton(Button& b, bool pressed, bool bothDown, uint32_t holdMs, uint32_t now) {
+// repeatMs > 0: while still held, EV_HOLD fires again this often.
+// EV_HOLD_END: let go after one or more holds.
+static ButtonEvent pollButton(Button& b, bool pressed, bool bothDown, uint32_t holdMs,
+                              uint32_t repeatMs, uint32_t now) {
   ButtonEvent ev = EV_NONE;
   if (pressed && !b.down) {
     b.down = true;
@@ -239,13 +259,20 @@ static ButtonEvent pollButton(Button& b, bool pressed, bool bothDown, uint32_t h
     b.swallowed = false;
   }
   if (bothDown) b.swallowed = true;
-  if (b.down && pressed && !b.swallowed && !b.holdFired && now - b.downAt >= holdMs) {
-    b.holdFired = true;
-    ev = EV_HOLD;
+  if (b.down && pressed && !b.swallowed) {
+    if (!b.holdFired && now - b.downAt >= holdMs) {
+      b.holdFired = true;
+      b.lastHold = now;
+      ev = EV_HOLD;
+    } else if (b.holdFired && repeatMs > 0 && now - b.lastHold >= repeatMs) {
+      b.lastHold = now;
+      ev = EV_HOLD;
+    }
   }
   if (!pressed && b.down) {
     b.down = false;
-    if (!b.swallowed && !b.holdFired && now - b.downAt >= TAP_MIN_MS) ev = EV_TAP;
+    if (b.holdFired) ev = EV_HOLD_END;
+    else if (!b.swallowed && now - b.downAt >= TAP_MIN_MS) ev = EV_TAP;
   }
   return ev;
 }
@@ -269,21 +296,28 @@ static bool handleButtons(uint32_t now) {
       changed = true;
     }
   } else {
-    if (bothSince != 0 && !bothFired && overlayActive) {
-      overlayActive = false;  // let go early: cancel
-      changed = true;
+    if (bothSince != 0 && !bothFired) {
+      uint32_t held = now - bothSince;
+      if (overlayActive) {
+        overlayActive = false;  // let go before the reset: cancel
+        changed = true;
+      } else if (held >= TAP_MIN_MS && held < FLIP_MAX_MS) {
+        flipScreen();  // a short press of both
+        changed = true;
+      }
     }
     bothSince = 0;
     bothFired = false;
   }
 
-  ButtonEvent p = pollButton(btnPage, page, both, HOLD_SLEEP_MS, now);
-  ButtonEvent t = pollButton(btnTheme, theme, both, HOLD_FLIP_MS, now);
+  ButtonEvent p = pollButton(btnPage, page, both, HOLD_SLEEP_MS, 0, now);
+  ButtonEvent t = pollButton(btnTheme, theme, both, HOLD_BRIGHT_MS, BRIGHT_STEP_MS, now);
 
   if (p == EV_TAP) { nextPage(); changed = true; }
   if (p == EV_HOLD) goToSleep();  // does not return
   if (t == EV_TAP) { nextTheme(); changed = true; }
-  if (t == EV_HOLD) { flipScreen(); changed = true; }
+  if (t == EV_HOLD) { nextBrightness(); changed = true; }
+  if (t == EV_HOLD_END) saveBrightness();
   return changed;
 }
 
@@ -303,6 +337,7 @@ void setup() {
   themeIdx = prefs.getUChar("theme", 0) % THEME_COUNT;
   pageIdx = prefs.getUChar("page", 0) % P_COUNT;
   rotation = prefs.getUChar("rot", 1) == 3 ? 3 : 1;
+  brightIdx = prefs.getUChar("bright", BRIGHTNESS_DEFAULT) % BRIGHTNESS_COUNT;
   modelInit(model, prefs.getBool("linked", false));
   batterySeen = prefs.getBool("bat", false);
 
@@ -317,7 +352,7 @@ void setup() {
 
   ledcSetup(0, 5000, 8);
   ledcAttachPin(PIN_BACKLIGHT, 0);
-  ledcWrite(0, BACKLIGHT_LEVEL);
+  ledcWrite(0, BRIGHTNESS[brightIdx]);
 
   rxMutex = xSemaphoreCreateMutex();
   startBluetooth();

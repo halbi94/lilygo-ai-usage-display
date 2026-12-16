@@ -16,17 +16,22 @@
 #define PIN_LCD_POWER 15  // HIGH powers the panel; needed when running on battery
 #define PIN_BACKLIGHT 38
 #define PIN_BTN_PAGE  14  // "KEY" button: switch Claude / OpenAI, hold to sleep
-#define PIN_BTN_THEME 0   // "BOOT" button: next color scheme, hold to flip screen
+#define PIN_BTN_THEME 0   // "BOOT" button: next color scheme, hold for brightness
 #define PIN_BATTERY   4   // battery voltage through a 1:2 divider
 
 #define SCREEN_W 320
 #define SCREEN_H 170
 
-#define BACKLIGHT_LEVEL 190  // 0-255
+// Backlight brightness steps (0-255), dimmest first. Holding BOOT steps
+// through them; BRIGHTNESS_DEFAULT is the index used until someone changes it.
+#define BRIGHTNESS_LEVELS { 20, 60, 120, 190, 255 }
+#define BRIGHTNESS_DEFAULT 3
 
 // Button timings (milliseconds).
 #define TAP_MIN_MS       30
-#define HOLD_FLIP_MS   1200  // hold the theme button: rotate the screen 180 degrees
+#define HOLD_BRIGHT_MS  600  // hold the theme button: next brightness step...
+#define BRIGHT_STEP_MS  700  // ...and another one this often while held
+#define FLIP_MAX_MS     900  // both buttons pressed shorter than this: flip the screen
 #define HOLD_SLEEP_MS  2000  // hold the page button: sleep
 #define HOLD_RESET_MS  4000  // hold both: back to demo mode
 #define TOAST_MS       1600  // how long the color scheme name stays on screen

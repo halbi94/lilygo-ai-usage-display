@@ -77,10 +77,11 @@ The board labels its two front buttons BOOT and KEY.
 | Button | Tap | Hold |
 |---|---|---|
 | KEY | Switch between Claude and OpenAI | 2 s: sleep. Press KEY again to wake |
-| BOOT | Next color scheme (8 of them) | 1.2 s: turn the picture upside down |
-| Both | | 4 s: forget the Mac and go back to demo mode |
+| BOOT | Next color scheme (8 of them) | Brightness: steps through 5 levels while you hold; let go at the one you like |
+| Both | Short press: turn the picture upside down | 4 s: forget the computer and go back to demo mode |
 
-The color scheme, page and orientation are remembered across restarts.
+The color scheme, brightness, page and orientation are remembered across
+restarts.
 
 ## 3. Try it
 
