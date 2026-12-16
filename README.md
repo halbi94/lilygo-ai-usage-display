@@ -54,6 +54,19 @@ Not tested yet:
 | `tools/send_test.py` | Sends test numbers from any computer with Bluetooth |
 | `tools/sim/` | Draws the screens on a computer, for trying out colors |
 
+## What you need
+
+- **The board:** a [LilyGO T-Display-S3](https://www.amazon.de/-/en/dp/B0BRTT727Z?th=1)
+  (ESP32-S3 with a 1.9 inch screen).
+- **Optional, a battery:** the [3.7 V LiPo battery](https://www.amazon.de/-/en/dp/B0D4V9YGVH)
+  used with this gadget. Without one, the gadget runs from USB.
+- A USB-C cable that carries data.
+
+Before plugging in a battery, check its polarity: wire colors do not prove
+it, and the board has no protection against a reversed battery. With a
+multimeter on the battery's plug, the pin that goes into the **+** mark next
+to the board's battery socket must read about +3.7 to +4.2 V.
+
 ## 1. Flash the gadget
 
 1. Install PlatformIO: either the PlatformIO extension for VS Code, or
