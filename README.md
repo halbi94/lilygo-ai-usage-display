@@ -236,8 +236,11 @@ What the helper touches is listed at the top of `mac-helper/src/main.swift`
 - **Installing needs Apple's Command Line Tools** (free) on a Mac, and
   Python 3.10 or newer on Windows. Both installers fetch what is missing.
 - **Battery:** the screen and Bluetooth draw power all the time, so expect
-  hours on battery, not days. The battery icon is an estimate from the cell
-  voltage; this board cannot tell whether it is charging.
+  hours on battery, not days. On battery, the icon and the percentage next
+  to it are an estimate from the cell voltage. While USB is plugged in the
+  icon shows a lightning bolt instead of a number: the board then measures
+  the USB supply, not the battery, so it cannot say how full the battery is
+  until you unplug it. It also cannot tell when charging has finished.
 
 ## Changing things
 

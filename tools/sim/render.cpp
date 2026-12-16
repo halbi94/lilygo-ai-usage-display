@@ -130,6 +130,10 @@ int main() {
   off.batteryPct = 9;
   shot("state_4_computer_away", live(0, -1, 62, 86400 + 3600), off);
 
+  UiState charging = on;
+  charging.charging = true;
+  shot("state_14_charging", live(37, 3600 + 2 * 60, 62, 2 * 86400 + 5 * 3600), charging);
+
   PageView stale = live(71, 50 * 60, 40, 3 * 86400);
   stale.staleSecs = 47 * 60;
   shot("state_5_stale", stale, on);

@@ -2,6 +2,7 @@
 // computer. It implements only what firmware/src/ui.cpp uses, and follows
 // TFT_eSPI's rules for free-font text placement so layouts match the device.
 #pragma once
+#include <algorithm>
 #include <stdint.h>
 #include <string.h>
 #include <vector>
@@ -75,6 +76,20 @@ class TFT_eSprite {
       }
   }
 
+  void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
+    // Pixel centres inside or on the edges, like TFT_eSPI's scanline fill.
+    auto edge = [](int ax, int ay, int bx, int by, int px, int py) {
+      return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    };
+    int minX = std::min({x0, x1, x2}), maxX = std::max({x0, x1, x2});
+    int minY = std::min({y0, y1, y2}), maxY = std::max({y0, y1, y2});
+    for (int py = minY; py <= maxY; py++)
+      for (int px = minX; px <= maxX; px++) {
+        int e0 = edge(x0, y0, x1, y1, px, py), e1 = edge(x1, y1, x2, y2, px, py),
+            e2 = edge(x2, y2, x0, y0, px, py);
+        if ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)) drawPixel(px, py, c);
+      }
+  }
   void drawRoundRect(int x, int y, int w, int h, int r, uint16_t c) {
     for (int yy = y; yy < y + h; yy++)
       for (int xx = x; xx < x + w; xx++)

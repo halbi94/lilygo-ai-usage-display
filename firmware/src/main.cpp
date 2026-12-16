@@ -31,6 +31,8 @@ static uint8_t themeIdx = 0;
 static uint8_t pageIdx = P_CLAUDE;
 static uint8_t rotation = 1;
 static int batteryPct = -1;
+static bool batteryCharging = false;
+static bool batterySeen = false;  // a battery has been measured on this gadget (NVS "bat")
 
 static volatile bool bleConnected = false;
 
@@ -105,10 +107,24 @@ static void readBattery() {
   for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(PIN_BATTERY);
   int mv = (int)(sum / 8) * 2;  // the board halves the voltage before the pin
 
-  // Outside what a LiPo cell can be: no battery attached. Hide the icon.
-  if (mv < 2800 || mv > 4350) {
+  // On USB power the pin reads the USB supply (about 4.65 V measured), not
+  // the battery, and the board has no charge-status pin. So: plugged in plus
+  // a battery seen before means charging, with no percentage to show.
+  if (mv > 4350) {
+    batteryCharging = batterySeen;
+    batteryPct = -1;  // start fresh once unplugged: the cell is fuller now
+    return;
+  }
+  batteryCharging = false;
+
+  // Below what a LiPo cell can be: no battery attached. Hide the icon.
+  if (mv < 2800) {
     batteryPct = -1;
     return;
+  }
+  if (!batterySeen) {
+    batterySeen = true;
+    prefs.putBool("bat", true);
   }
   int pct = (mv - 3300) * 100 / (4150 - 3300);
   pct = constrain(pct, 0, 100);
@@ -143,7 +159,7 @@ static void draw() {
     uiDrawMessage(spr, themeIdx, overlay1, overlay2);
   } else {
     UiState u = { (ProviderId)pageIdx, themeIdx, model.linked, bleConnected, batteryPct,
-                  toastActive ? toastText : nullptr, usbDriveVisible() };
+                  toastActive ? toastText : nullptr, usbDriveVisible(), batteryCharging };
     uiDrawPage(spr, modelPageView(model, (ProviderId)pageIdx, millis()), u);
   }
   spr.pushSprite(0, 0);
@@ -288,6 +304,7 @@ void setup() {
   pageIdx = prefs.getUChar("page", 0) % P_COUNT;
   rotation = prefs.getUChar("rot", 1) == 3 ? 3 : 1;
   modelInit(model, prefs.getBool("linked", false));
+  batterySeen = prefs.getBool("bat", false);
 
   tft.init();
   tft.setRotation(rotation);
@@ -355,7 +372,7 @@ void loop() {
     overlayActive = false;
     dirty = true;
   }
-  if (now - lastBattery >= 10000) {
+  if (now - lastBattery >= 2000) {  // often enough that plugging in shows quickly
     lastBattery = now;
     readBattery();
   }

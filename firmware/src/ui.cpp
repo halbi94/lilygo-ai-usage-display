@@ -62,10 +62,17 @@ static uint32_t levelColor(const Theme& t, int pct) {
 
 // ------------------------------------------------------------------ header
 
-static void drawBattery(TFT_eSprite& s, const Theme& t, int x, int y, int pct) {
+static void drawBattery(TFT_eSprite& s, const Theme& t, int x, int y, int pct, bool charging) {
   // 22x12 body with a small terminal on the right.
   s.drawRoundRect(x, y, 22, 12, 3, c565(t.dim));
   s.fillRect(x + 22, y + 3, 2, 6, c565(t.dim));
+  if (charging) {
+    // A lightning bolt: two wedges that overlap in the middle.
+    uint16_t c = c565(t.accent);
+    s.fillTriangle(x + 13, y + 1, x + 7, y + 7, x + 12, y + 7, c);
+    s.fillTriangle(x + 10, y + 5, x + 15, y + 5, x + 9, y + 11, c);
+    return;
+  }
   int w = (18 * pct + 50) / 100;
   if (w < 2) w = 2;
   uint32_t fill = pct <= 15 ? t.crit : t.dim;
@@ -76,10 +83,21 @@ static void drawHeader(TFT_eSprite& s, const Theme& t, const UiState& u, bool de
   text(s, FONT_TITLE, L_BASELINE, t.text, providerName(u.page), UI_MARGIN, 27);
 
   int x = SCREEN_W - UI_MARGIN;  // lay things out from the right edge
-  if (u.batteryPct >= 0) {
+  if (u.charging) {
+    // On USB power the battery pin reads the USB supply, so there is no
+    // percentage to show; the bolt says it is charging.
     x -= 24;
-    drawBattery(s, t, x, 11, u.batteryPct);
+    drawBattery(s, t, x, 11, 0, true);
     x -= 10;
+  } else if (u.batteryPct >= 0) {
+    x -= 24;
+    drawBattery(s, t, x, 11, u.batteryPct, false);
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%d%%", u.batteryPct);
+    x -= 5;
+    text(s, FONT_SMALL, R_BASELINE, u.batteryPct <= 15 ? t.crit : t.dim, pct, x, 22);
+    s.setFreeFont(FONT_SMALL);
+    x -= s.textWidth(pct) + 10;
   }
   if (demo) {
     const int w = 56, h = 20;

@@ -142,6 +142,12 @@ second program renewing a token can sign the tool itself out.
   `ui.cpp` uses the baseline text datums, where `y` is the text baseline.
 - **Names that clash with system headers.** `LINE_MAX` is a libc macro, for
   example. Prefer specific names for globals and macros.
+- **The battery pin reads the USB supply while USB is plugged in** (about
+  4.65 V measured, through the 1:2 divider on GPIO 4), not the cell, and the
+  board has no charge-status pin. The firmware treats a reading above
+  4.35 V as "on USB" and shows a charging bolt, but only if a battery has
+  been measured on this gadget before (NVS `bat`), so a board without a
+  battery does not claim to charge. There is no percentage while charging.
 - **GPIO 0 is the BOOT strap.** Holding it during power-up enters the
   bootloader. Fine as a button once running.
 - **macOS and Bluetooth.** A background program may only use Bluetooth if it
@@ -180,7 +186,8 @@ second program renewing a token can sign the tool itself out.
 
 ## State the gadget keeps (NVS namespace `usagebuddy`)
 
-`theme`, `page`, `rot` (screen rotation 1 or 3), `linked` (a helper has
+`theme`, `page`, `rot` (screen rotation 1 or 3), `bat` (a battery has been
+measured; enables the charging bolt), `linked` (a helper has
 talked to it before; decides between demo numbers and "Waiting for a computer"
 after a restart). Holding both buttons clears `linked`.
 

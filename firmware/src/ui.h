@@ -12,6 +12,7 @@ struct UiState {
   int batteryPct;     // -1 = no battery reading, hide the icon
   const char* toast;  // short footer message (color scheme name), or nullptr
   bool setupDrive;    // the installer USB drive is showing on a computer right now
+  bool charging;      // on USB power with a battery fitted: bolt instead of a number
 };
 
 // A usage page (or its waiting / sign-in variants).
