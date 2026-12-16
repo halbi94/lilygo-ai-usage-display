@@ -22,9 +22,10 @@
 #define SCREEN_W 320
 #define SCREEN_H 170
 
-// Backlight brightness steps (0-255), dimmest first. Holding BOOT steps
+// Backlight brightness steps, dimmest first, in the backlight chip's own
+// levels (1-16; it counts pulses, it is not PWM-dimmed). Holding BOOT steps
 // through them; BRIGHTNESS_DEFAULT is the index used until someone changes it.
-#define BRIGHTNESS_LEVELS { 20, 60, 120, 190, 255 }
+#define BRIGHTNESS_LEVELS { 2, 4, 7, 11, 16 }
 #define BRIGHTNESS_DEFAULT 3
 
 // Button timings (milliseconds).

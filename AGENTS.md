@@ -131,7 +131,7 @@ second program renewing a token can sign the tool itself out.
 
 - **Pinned versions.** `platformio.ini` pins the ESP32 platform (Arduino core
   2.0.x), TFT_eSPI 2.5.43 and NimBLE-Arduino 1.4.3. NimBLE 2.x changed the
-  callback signatures, and Arduino core 3.x changed the LEDC (backlight) API.
+  callback signatures, and Arduino core 3.x changed several core APIs.
   Upgrade one at a time.
 - **Display flags** in `platformio.ini` mirror TFT_eSPI's
   `Setup206_LilyGo_T_Display_S3.h`. GPIO 15 must be driven HIGH or the panel
@@ -150,6 +150,11 @@ second program renewing a token can sign the tool itself out.
   4.35 V as "on USB" and shows a charging bolt, but only if a battery has
   been measured on this gadget before (NVS `bat`), so a board without a
   battery does not claim to charge. There is no percentage while charging.
+- **The backlight is not PWM-dimmed.** Its driver chip has 16 levels and
+  counts pulses on GPIO 38 (LilyGO's factory example does the same). PWM
+  makes it cycle through levels, and a steady HIGH freezes it on whichever
+  level it reached. `setBacklight()` in `main.cpp` sends the pulses;
+  `BRIGHTNESS_LEVELS` in `config.h` are chip levels 1-16.
 - **GPIO 0 is the BOOT strap.** Holding it during power-up enters the
   bootloader. Fine as a button once running.
 - **macOS and Bluetooth.** A background program may only use Bluetooth if it

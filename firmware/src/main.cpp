@@ -33,6 +33,42 @@ static uint8_t rotation = 1;
 static const uint8_t BRIGHTNESS[] = BRIGHTNESS_LEVELS;
 static const uint8_t BRIGHTNESS_COUNT = sizeof(BRIGHTNESS) / sizeof(BRIGHTNESS[0]);
 static uint8_t brightIdx = BRIGHTNESS_DEFAULT;
+
+// ---------------------------------------------------------------- backlight
+// The backlight chip has 16 levels and is set by counting pulses, the way
+// LilyGO's factory example does it: a rising edge after more than 2.5 ms low
+// switches it on at level 16, and each short low pulse after that is one
+// level dimmer (wrapping from 1 to 16). PWM does not work: the chip counts
+// every PWM period as a pulse, and a steady HIGH freezes it on a random level.
+
+static const uint8_t BL_STEPS = 16;
+static uint8_t blLevel = 0;  // 0 = off
+
+static void setBacklight(uint8_t level) {
+  if (level > BL_STEPS) level = BL_STEPS;
+  if (level == 0) {
+    digitalWrite(PIN_BACKLIGHT, LOW);
+    delay(3);  // long enough low to switch the chip off
+    blLevel = 0;
+    return;
+  }
+  if (blLevel == 0) {
+    digitalWrite(PIN_BACKLIGHT, HIGH);  // on, at level 16
+    blLevel = BL_STEPS;
+    delayMicroseconds(30);
+  }
+  int pulses = (BL_STEPS + blLevel - level) % BL_STEPS;
+  for (int i = 0; i < pulses; i++) {
+    // Each low phase must stay well under the chip's 2.5 ms off time.
+    noInterrupts();
+    digitalWrite(PIN_BACKLIGHT, LOW);
+    delayMicroseconds(1);
+    digitalWrite(PIN_BACKLIGHT, HIGH);
+    interrupts();
+    delayMicroseconds(1);
+  }
+  blLevel = level;
+}
 static int batteryPct = -1;
 static bool batteryCharging = false;
 static bool batterySeen = false;  // a battery has been measured on this gadget (NVS "bat")
@@ -185,7 +221,7 @@ static void nextTheme() {
 
 static void nextBrightness() {
   brightIdx = (brightIdx + 1) % BRIGHTNESS_COUNT;  // after the brightest: dimmest
-  ledcWrite(0, BRIGHTNESS[brightIdx]);
+  setBacklight(BRIGHTNESS[brightIdx]);
   char msg[24];
   snprintf(msg, sizeof(msg), "Brightness %d/%d", brightIdx + 1, BRIGHTNESS_COUNT);
   showToast(msg);
@@ -216,9 +252,7 @@ static void goToSleep() {
   delay(1200);
 
   NimBLEDevice::deinit(true);
-  ledcDetachPin(PIN_BACKLIGHT);
-  pinMode(PIN_BACKLIGHT, OUTPUT);
-  digitalWrite(PIN_BACKLIGHT, LOW);
+  setBacklight(0);
   tft.writecommand(0x10);  // panel sleep
   delay(120);
   digitalWrite(PIN_LCD_POWER, LOW);
@@ -350,9 +384,9 @@ void setup() {
     spr.createSprite(SCREEN_W, SCREEN_H);
   }
 
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(PIN_BACKLIGHT, 0);
-  ledcWrite(0, BRIGHTNESS[brightIdx]);
+  pinMode(PIN_BACKLIGHT, OUTPUT);
+  setBacklight(0);  // known state: off, so the next call starts from level 16
+  setBacklight(BRIGHTNESS[brightIdx]);
 
   rxMutex = xSemaphoreCreateMutex();
   startBluetooth();
